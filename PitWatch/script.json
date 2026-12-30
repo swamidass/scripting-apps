@@ -1,6 +1,6 @@
 {
   "name": "PitWatch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "entry": "index.tsx",
   "icon": "flame.fill",
   "color": "#FF7D14",
@@ -18,5 +18,7 @@
   "iconImage": null,
   "remoteDefinitionId": null,
   "remoteResource": null,
-  "permissions": []
+  "permissions": [
+    "fileSystem"
+  ]
 }

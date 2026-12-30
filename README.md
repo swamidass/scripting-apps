@@ -1,15 +1,9 @@
 # Scripting apps
 
-Personal iPhone apps for [Scripting](https://scripting.fun/).
-
 ## [PitWatch](PitWatch/)
 
-[Download PitWatch.scripting](PitWatch.scripting?raw=true) while signed in to GitHub. Open the downloaded file in Scripting and confirm the import. Run PitWatch, choose a target and tap **Skip ahead 30 min** to follow a simulated brisket cook.
+In Scripting, import the GitHub directory `https://github.com/swamidass/scripting-apps/tree/main/PitWatch` or pull updates from that source. Run PitWatch and tap **Skip ahead 30 min** to follow a simulated brisket cook.
 
-The demo resets on exit. It uses sample readings only and has no connection to a grill or backend.
+Version 1.0.2 saves the simulation step and target temperature to `PitWatch-demo.json` in Scripting’s iCloud Drive documents after each change. Restart demo resets both values. Reopen the script to load the file. Edits from multiple devices are not merged. If iCloud is unavailable or the file cannot be read, the demo runs in memory and shows a warning.
 
-To rebuild the package from the repository root after editing the source, run
-
-```sh
-python3 -m zipfile -c PitWatch.scripting PitWatch/index.tsx PitWatch/script.json
-```
+No grill, backend or credentials are involved. The repository contains only code and demo data.
