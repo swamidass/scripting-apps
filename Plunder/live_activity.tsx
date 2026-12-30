@@ -29,7 +29,8 @@ function controls(s:Snapshot){
       key("battle","Battle!     Attack +"+s.red+"    Defense +"+s.black,"#FFCB6B","#102B3D")}
   </VStack>
 }
-export const createBoard=LiveActivity.register<Snapshot>(activityName,s=>
+function registerBoard(){
+  return LiveActivity.register<Snapshot>(activityName,s=>
   <LiveActivityUI
     content={<VStack padding={10} activityBackgroundTint="#103448">{controls(s)}</VStack>}
     compactLeading={<HStack spacing={3}><Image systemName="sailboat.fill"/><Text>{String(s.sail||"–")}</Text></HStack>}
@@ -39,3 +40,8 @@ export const createBoard=LiveActivity.register<Snapshot>(activityName,s=>
     <LiveActivityUIExpandedTrailing><Text>{s.square?s.kind+" "+s.square:"Ready"}</Text></LiveActivityUIExpandedTrailing>
     <LiveActivityUIExpandedBottom>{controls(s)}</LiveActivityUIExpandedBottom>
   </LiveActivityUI>)
+}
+// A single scripting runtime can evaluate the same entry from multiple hosts.
+const scope=globalThis as typeof globalThis & {__plunderBoard?: ReturnType<typeof registerBoard>}
+export const createBoard=scope.__plunderBoard ?? (scope.__plunderBoard=registerBoard())
+

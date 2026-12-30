@@ -118,6 +118,7 @@ function App(){
     show(next)
   }
   async function options(){
+    let step="Check active game"
     try{
       const active=await existing()
       const choice=await Dialog.actionSheet({
@@ -133,19 +134,24 @@ function App(){
       }else if(choice===0){
         const data=snapshot(live.current,revision())
         if(active){
+          step="End Live Activity"
           await active.end(data,{dismissTimeInterval:0})
           Storage.remove(activityKey)
         }else{
+          step="Check Live Activities permission"
           if(!await LiveActivity.areActivitiesEnabled())throw Error("Allow Live Activities for Scripting in Settings.")
+          step="Create Plunder board"
           const board=createBoard()
+          step="Start Live Activity"
           if(!await board.start(data))throw Error("Scripting could not start a Live Activity.")
+          step="Save activity ID"
           if(!board.activityId||!Storage.set(activityKey,board.activityId)){
             await board.end(data,{dismissTimeInterval:0})
             throw Error("Could not save the Live Activity ID.")
           }
         }
       }
-    }catch(e){await Dialog.alert({title:"Plunder",message:String(e)})}
+    }catch(e){await Dialog.alert({title:"Plunder · "+step,message:String(e)})}
   }
   // One shared clock advances independent reveals. The dice are sampled once.
   function tick(){

@@ -6,7 +6,7 @@ Import this project directory in Scripting on iPhone or iPad
 
 `https://github.com/swamidass/scripting-apps/tree/main/Plunder`
 
-### Version 1.4.1
+### Version 1.4.2
 
 Pull the whole project in Scripting and open Plunder once. For interactive controls use iOS or iPadOS 17 or later.
 

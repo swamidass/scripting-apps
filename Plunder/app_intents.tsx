@@ -1,11 +1,10 @@
 import { AppIntentManager, AppIntentProtocol } from "scripting"
 import { type Command, apply, readGame, saveGame, revision } from "./game"
-import { publish } from "./sync"
-// Register the activity builder in the intent host as well as the main app.
-import "./live_activity"
+import { liveID, publish } from "./sync"
 
 export type Request={cmd:Command,stamp:number}
 export async function perform({cmd,stamp}:Request){
+  if(liveID() && !scope.__plunderBoard)await import("./live_activity")
   const current=readGame()
   // If a second tap arrives from a stale view, redraw instead of double-rolling.
   const last=revision()
@@ -17,9 +16,18 @@ export async function perform({cmd,stamp}:Request){
   if(next!==current)saveGame(next)
   await publish()
 }
-export const Play=AppIntentManager.register<Request>({
+function registerControls(){
+  const Play=AppIntentManager.register<Request>({
   name:"PlunderPlay",protocol:AppIntentProtocol.LiveActivityIntent,perform
 })
-export const WidgetPlay=AppIntentManager.register<Request>({
+  const WidgetPlay=AppIntentManager.register<Request>({
   name:"PlunderWidgetPlay",protocol:AppIntentProtocol.AppIntent,perform
 })
+
+  return {Play,WidgetPlay}
+}
+const scope=globalThis as typeof globalThis & {
+  __plunderBoard?:unknown
+  __plunderControls?:ReturnType<typeof registerControls>
+}
+export const {Play,WidgetPlay}=scope.__plunderControls ?? (scope.__plunderControls=registerControls())
