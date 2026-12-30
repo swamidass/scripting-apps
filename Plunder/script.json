@@ -1,0 +1,10 @@
+{
+  "name": "Plunder",
+  "version": "1.0.0",
+  "description": "Sailing, compass and combat for Plunder: A Pirate's Life.",
+  "icon": "sailboat.fill",
+  "color": "#146F73",
+  "entry": "index.tsx",
+  "runInApp": true,
+  "intentInputTypes": []
+}
