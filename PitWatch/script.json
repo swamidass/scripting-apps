@@ -1,1 +1,22 @@
-{"name": "PitWatch", "version": "1.0.0", "entry": "index.tsx", "icon": "flame.fill", "color": "rgba(255, 125, 20, 1)", "runInApp": true, "description": "Interactive simulated brisket cook"}
+{
+  "name": "PitWatch",
+  "version": "1.0.1",
+  "entry": "index.tsx",
+  "icon": "flame.fill",
+  "color": "#FF7D14",
+  "runInApp": true,
+  "description": "Interactive simulated brisket cook",
+  "localizedNames": {
+    "en": "PitWatch"
+  },
+  "localizedDescriptions": {
+    "en": "Interactive simulated brisket cook"
+  },
+  "intentInputTypes": [],
+  "contributors": [],
+  "author": null,
+  "iconImage": null,
+  "remoteDefinitionId": null,
+  "remoteResource": null,
+  "permissions": []
+}
