@@ -6,11 +6,13 @@ Import this project directory in Scripting on iPhone or iPad
 
 `https://github.com/swamidass/scripting-apps/tree/main/Plunder`
 
-- Roll sail for 1–6 moves. A boxed 1 spins the compass and records the storm center on both panels.
-- Spin for a manual coordinate. A–L run top to bottom and 1–18 left to right. The heavier lines divide six 6×6 tiles. A red marker shows the exact square.
-- Roll both dice for combat. Adjust attack and defense from +0 to +3 before or after rolling. Bonuses carry forward. The attacker wins ties.
-- Tap a clock to inspect the last eight entries in that panel. Numbers identify rolls across panels. Undo removes the newest entry in that panel. Undoing a storm sail also removes its linked spin without touching manual spins. Undoing just the compass leaves the sail as rolled.
-- Roll buttons ignore repeated taps for 600 ms each. History and bonuses clear when the script exits.
+### Version 1.1.0
+
+- Rotate between portrait and landscape. Each panel reveals a roll in about a second and ignores repeat taps during the reveal.
+- A boxed sailing 1 automatically spins Storm. Read the coordinate on the Compass panel.
+- Choose Storm (blue), the red X, or Other (teal) for a manual spin. Rows A–L run from top to bottom and columns 1–18 from left to right. The heavier lines divide six 6×6 tiles.
+- Tap Battle! to roll both dice. The attacker wins ties. Tap 1, 2 or 3 on either side to set that bonus, then tap the selected level again to clear it. You can edit bonuses after rolling. The latest battle's bonuses carry forward.
+- Each panel keeps eight results until the script exits. Use the left and right arrows to inspect older and newer entries. The footer shows when the displayed result was rolled and its age. Editing a past battle does not change the latest bonuses or the original time.
 
 Rules reference [Plunder: A Pirate’s Life](https://www.buffalolib.org/sites/default/files/gaming-unplugged/inst/121%20Plunder%20Instructions.pdf). This is an unofficial dice and compass utility.
 
