@@ -1,0 +1,38 @@
+import { Navigation, Script, VStack, HStack, Text, Button, ProgressView, ScrollView, useState } from "scripting"
+
+function PitWatch() {
+  const [step, setStep] = useState(0)
+  const [target, setTarget] = useState(203)
+  const readings = [146,155,162,165,165,166,170,179,188,195,201,205]
+  const meat = readings[step]
+  const pit = [224,228,226,223,222,225,228,224,226,227,225,224][step]
+  const done = meat >= target
+  return <ScrollView>
+    <VStack spacing={18} padding={true}>
+      <Text font="caption" fontWeight="bold" foregroundStyle="orange">PIT WATCH   /   SIMULATION</Text>
+      <Text font="title" fontWeight="bold">Brisket</Text>
+      <Text foregroundStyle="secondary">{`Cook time  ·  ${4+Math.floor(step/2)}h ${step%2 ? '30' : '00'}m`}</Text>
+      <HStack spacing={36}>
+        <VStack>
+          <Text font="caption">PROBE</Text>
+          <Text font="largeTitle" fontWeight="bold" foregroundStyle="orange">{meat+"°F"}</Text>
+        </VStack>
+        <VStack>
+          <Text font="caption">PIT</Text>
+          <Text font="largeTitle" fontWeight="bold">{pit+"°F"}</Text>
+        </VStack>
+      </HStack>
+      <ProgressView value={Math.min(meat-146,target-146)} total={target-146} progressViewStyle="linear" tint="orange" />
+      <Text font="headline">{done ? "Target reached" : (step>=3 && step<=5 ? "The stall  ·  " : "")+(target-meat)+"°F to go"}</Text>
+      <HStack spacing={16}>
+        <Button title="−5°" buttonStyle="bordered" disabled={target<=188} action={()=>setTarget(target-5)} />
+        <Text fontWeight="semibold">{"Target "+target+"°F"}</Text>
+        <Button title="+5°" buttonStyle="bordered" disabled={target>=203} action={()=>setTarget(target+5)} />
+      </HStack>
+      <Button title="Skip ahead 30 min" buttonStyle="borderedProminent" tint="orange" disabled={done} action={()=>setStep(step+1)} />
+      <Button title="Restart demo" action={()=>{setStep(0); setTarget(203)}} />
+      <Text font="footnote" foregroundStyle="secondary">Sample readings only. No grill connected.</Text>
+    </VStack>
+  </ScrollView>
+}
+Navigation.present(<PitWatch />).then(()=>Script.exit())
