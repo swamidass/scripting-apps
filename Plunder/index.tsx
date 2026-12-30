@@ -1,3 +1,8 @@
+import { type State, type Panel, type Kind, type Bonus, initial, firstIndex, roll, flip, pick, clearBattle, attackWins, readGame, saveGame, revision, snapshot } from "./game"
+import { navy, ink, sea, gold, ivory, red, black, brown, muted, clamp, box, fill, surface, place, label, symbol, tap, cross, cube, mapGrid } from "./art"
+import { LiveActivity } from "scripting"
+import { createBoard } from "./live_activity"
+import { activityKey, existing, publish } from "./sync"
 import { Navigation, Script, GeometryReader, ZStack, Rectangle, Circle, Text, Image, Button, useEffect, useRef, useState } from "scripting"
 
 // Short, damped wooden taps. No recordings, network or microphone.
@@ -66,137 +71,82 @@ function allowRotation(){
   try{Device.supportedInterfaceOrientations=["all"]}catch{}
 }
 
-type Panel = "Sail" | "Compass" | "Battle"
-type Bonus = { red: number, black: number }
-type Sail = { at:number, id: number, die: number }
-type Kind = "Storm" | "X" | "Other"
-type Spin = { at:number, id: number, square: string, kind: Kind }
-type Fight = Bonus & { at:number, id: number, attack: number, defense: number }
-type Game = { Sail: Sail[], Compass: Spin[], Battle: Fight[], bonus: Bonus, serial: number }
-const start: Game = { Sail: [], Compass: [], Battle: [], bonus: { red: 0, black: 0 }, serial: 0 }
-const die = () => Math.floor(Math.random()*6)+1
-const coordinate = () => "ABCDEFGHIJKL"[Math.floor(Math.random()*12)]+"-"+(1+Math.floor(Math.random()*18))
-function push<T>(x:T, xs:T[]) { return [x,...xs] }
-function roll(g:Game, p:Panel, kind:Kind="Other"):Game {
-  const id = g.serial+1, at=Date.now()
-  const next = {...g,serial:id}
-  if (p==="Battle") return {...next,Battle:push({at,id,attack:die(),defense:die(),...g.bonus},g.Battle)}
-  if (p==="Compass") return {...next,Compass:push({at,id,square:coordinate(),kind},g.Compass)}
-  return {...next,Sail:push({at,id,die:die()},g.Sail)}
-}
-type Indices = Record<Panel,number>
-const zeros = ():Indices => ({Sail:0,Compass:0,Battle:0})
-type State = { cleared:boolean, game:Game, view:Indices, motion:Indices }
-function initial():State {return {cleared:false,game:start,view:zeros(),motion:zeros()}}
-// A cleared battle uses a blank slot newer than the newest recorded roll.
-function clearBattle(s:State):State{
-  if(s.motion.Battle)return s
-  return {...s,cleared:true,view:{...s.view,Battle:-1},game:{...s.game,bonus:{red:0,black:0}}}
-}
-function firstIndex(s:State,p:Panel){return p==="Battle"&&s.cleared?-1:0}
-function flip(s:State,p:Panel,delta:number) {
-  const i=s.view[p]+delta
-  if(s.motion[p] || i<firstIndex(s,p) || i>=s.game[p].length) return s
-  return {...s,view:{...s.view,[p]:i}}
-}
-function pick(s:State,side:keyof Bonus,n:number):State {
-  if(s.motion.Battle || n<1 || n>(side==="red"?2:3)) return s
-  const g=s.game, i=s.view.Battle, b=g.Battle[i]
-  const value=(b??g.bonus)[side]===n ? 0 : n
-  const bonus=i===firstIndex(s,"Battle") ? {...g.bonus,[side]:value} : g.bonus
-  return {...s,game:{...g,bonus,Battle:g.Battle.map((x,j)=>i===j?{...x,[side]:value}:x)}}
-}
-function attackWins(b:Fight){return b.attack+b.red>=b.defense+b.black}
-function position(square:string) {
-  return {x:Number(square.slice(2))-1,y:"ABCDEFGHIJKL".indexOf(square[0])}
-}
-const navy="#0C2738", ink="#153449", sea="#066D72", gold="#FFCB6B", ivory="#FFF9EB"
-const red="#BA2536", black="#181C25", brown="#985129", muted="#516A74"
-const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(v,b))
-const box=(w:number,h:number)=>({width:w,height:h})
-const fill=(color:string,r:number)=>({style:color as any,shape:{type:"rect" as const,cornerRadius:r}})
-// Positions are local to each card. Explicit frames keep every state the same size.
-function surface(w:number,h:number,color:string,r:number,children:any){
-  return <ZStack frame={box(w,h)} background={fill(color,r)}>{children}</ZStack>
-}
-function place(x:number,y:number,child:any){
-  return <ZStack offset={{x,y}}>{child}</ZStack>
-}
-function label(t:string,size:number,color:string,w:number,weight:"bold"|"heavy"|"semibold"="bold"){
-  return <Text font={size} minScaleFactor={0.7} fontWeight={weight} foregroundStyle={color as any} lineLimit={1} frame={box(w,size*1.32)}>{t}</Text>
-}
-function symbol(name:string,size:number,color:string){
-  return <Image systemName={name} font={size} foregroundStyle={color as any}/>
-}
-function tap(w:number,h:number,action:()=>void,child:any,disabled=false){
-  return <Button action={action} disabled={disabled} buttonStyle="plain">
-    <ZStack frame={box(w,h)} background={fill("rgba(0,0,0,0.001)",8)}>{child}</ZStack>
-  </Button>
-}
-function cross(size:number){
-  return <ZStack>
-    <Rectangle fill={red} frame={box(size,size*.24)} rotationEffect={45}/>
-    <Rectangle fill={red} frame={box(size,size*.24)} rotationEffect={-45}/>
-  </ZStack>
-}
-const pips:number[][]=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]]
-function cube(n:number,d:number,c:string,phase:number,sailing=false){
-  const deep=c===brown?"#56290F":c===red?"#781727":"#060B12"
-  const size=d*.182
-  const tilt=phase ? [0,-14,16,-11,13,-9,8,-6,4,-2][phase] : 0
-  return <ZStack rotationEffect={tilt} offset={{x:0,y:phase%2?-d*.05:0}}>
-    {place(0,d*.055,surface(d,d,deep,d*.21,null))}
-    {surface(d,d,c,d*.21,<>
-      {sailing&&n===1?surface(d*.68,d*.68,ivory,d*.07,surface(d*.60,d*.60,c,d*.04,null)):null}
-      {pips[n].map(k=><Circle key={String(k)} fill={ivory} frame={box(size,size)}
-        offset={{x:(k%3-1)*d*.278,y:(Math.floor(k/3)-1)*d*.278}}/>)}
-      {!n?symbol(sailing?"sailboat.fill":"shield.fill",d*.46,ivory):null}
-    </>)}
-  </ZStack>
-}
-function mapGrid(square:string|undefined,u:number,kind?:Kind){
-  const w=18*u,h=12*u,pos=square?position(square):null
-  return <ZStack frame={box(w,h)}>
-    <Rectangle fill="#D6EFEB" frame={box(w,h)}/>
-    {Array.from({length:19},(_,i)=><Rectangle key={"v"+i} fill={i%6?"#93C3C2":"#185765"}
-      frame={box(i%6?.65:1.7,h)} offset={{x:(i-9)*u,y:0}}/>)}
-    {Array.from({length:13},(_,i)=><Rectangle key={"h"+i} fill={i%6?"#93C3C2":"#185765"}
-      frame={box(w,i%6?.65:1.7)} offset={{x:0,y:(i-6)*u}}/>)}
-    {pos?place((pos.x-8.5)*u,(pos.y-5.5)*u,<ZStack>
-      {kind==="X"?<ZStack>
-        <Circle fill="#FFFFFF" frame={box(u*2.25,u*2.25)}/>
-        <Rectangle fill={red} frame={box(u*1.95,u*.48)} rotationEffect={45}/>
-        <Rectangle fill={red} frame={box(u*1.95,u*.48)} rotationEffect={-45}/>
-      </ZStack>:<>
-      <Circle fill="#FFFFFF" frame={box(u*1.85,u*1.85)}/>
-      <Circle fill="#CE2736" frame={box(u*1.4,u*1.4)}/>
-      <Circle fill="#FFFFFF" frame={box(u*.45,u*.45)}/>
-      </>}
-    </ZStack>):symbol("location.north.circle.fill",Math.min(w,h)*.52,sea)}
-  </ZStack>
-}
 function stamp(at:number,now:number) {
   const date=new Date(at), hour=date.getHours()
   const time=(hour%12||12)+":"+String(date.getMinutes()).padStart(2,"0")+":"+String(date.getSeconds()).padStart(2,"0")+(hour<12?" AM":" PM")
   const seconds=Math.max(0,Math.floor((now-at)/1000)),m=Math.floor(seconds/60)
   return time+" · "+(m>=60?Math.floor(m/60)+"h ":"")+(m?m%60+"m":seconds+"s")+" ago"
 }
+const opening=readGame()
+const openingVersion=revision()
 function App(){
   const close=Navigation.useDismiss()
-  const [s,show]=useState(initial())
+  const [s,show]=useState(opening)
   const live=useRef(s), alive=useRef(true)
   const [now,setNow]=useState(Date.now())
   useEffect(()=>{
     allowRotation()
-    const timer=setInterval(()=>setNow(Date.now()),1000)
+    const timer=setInterval(()=>{refresh();setNow(Date.now())},1000)
     return ()=>clearInterval(timer)
   },[])
   function timestamp(p:Panel,w:number,h:number,onDark=false){
     const at=s.game[p][s.view[p]]?.at
     return place(0,h/2-clamp(h*.044,11,20),label(at&&!s.motion[p]?stamp(at,now):"",Math.min(w*.065,clamp(h*.043,10,16)),onDark?ivory:muted,w-8,"semibold"))
   }
-  function update(next:State){live.current=next;show(next)}
+  const seen=useRef(openingVersion)
   const pendingStorm=useRef(false)
+  function refresh(){
+    const version=revision()
+    if(version===seen.current && (!version||Date.now()-version<43200000))return
+    const restored=readGame()
+    seen.current=revision()
+    pendingStorm.current=false
+    live.current=restored
+    show(restored)
+  }
+  function update(next:State){
+    const old=live.current
+    if(old.game!==next.game){
+      if(seen.current!==revision()){refresh();return}
+      try{seen.current=saveGame(next)}catch{
+        void Dialog.alert({message:"Plunder could not save this change on the device."})
+        return
+      }
+      if(!next.motion.Sail&&!next.motion.Compass&&!next.motion.Battle)void publish()
+    }
+    live.current=next
+    show(next)
+  }
+  async function options(){
+    try{
+      const active=await existing()
+      const choice=await Dialog.actionSheet({
+        title:"Plunder",message:"The large widget and Live Activity share this game on this device.",
+        actions:[{label:active?"End Live Activity":"Start Live Activity"},{label:"New game",destructive:true}]
+      })
+      refresh()
+      if(choice===1){
+        if(await Dialog.confirm({title:"Start a new game?",message:"Clear roll history and bonuses on this device?",confirmLabel:"New game"})){
+          pendingStorm.current=false
+          update({...initial(),game:{...initial().game}})
+        }
+      }else if(choice===0){
+        const data=snapshot(live.current,revision())
+        if(active){
+          await active.end(data,{dismissTimeInterval:0})
+          Storage.remove(activityKey)
+        }else{
+          if(!await LiveActivity.areActivitiesEnabled())throw Error("Allow Live Activities for Scripting in Settings.")
+          const board=createBoard()
+          if(!await board.start(data))throw Error("Scripting could not start a Live Activity.")
+          if(!board.activityId||!Storage.set(activityKey,board.activityId)){
+            await board.end(data,{dismissTimeInterval:0})
+            throw Error("Could not save the Live Activity ID.")
+          }
+        }
+      }
+    }catch(e){await Dialog.alert({title:"Plunder",message:String(e)})}
+  }
   // One shared clock advances independent reveals. The dice are sampled once.
   function tick(){
     if(!alive.current)return
@@ -214,8 +164,10 @@ function App(){
       update({...cur,game:roll(cur.game,"Compass","Storm"),view:{...cur.view,Compass:0},motion:m})
     }else update({...cur,motion:m})
     if(pendingStorm.current||m.Sail||m.Compass||m.Battle)setTimeout(tick,105)
+    else void publish()
   }
   function toss(p:Panel,kind:Kind="Other"){
+    refresh()
     const cur=live.current
     if(!alive.current || cur.motion[p] || (pendingStorm.current&&p!=="Battle"))return
     feedback(p==="Compass"?"spin":"roll")
@@ -368,6 +320,7 @@ function App(){
         if(touchOn)feedback("land")
         update({...live.current})
       },symbol(touchOn?"waveform":"waveform.slash",Math.min(23,bar*.49),touchOn?gold:"#95ABB5")))}
+      {place(w/2-62,-H/2+bar/2,tap(38,bar,()=>{void options()},symbol("ellipsis.circle",Math.min(bar*.65,32),gold)))}
     </ZStack>
   }}</GeometryReader>
 }
@@ -377,6 +330,7 @@ async function main(){
   finally{
     try{Device.supportedInterfaceOrientations=Device.userConfiguredInterfaceOrientations}catch{}
     soundOn=false
+    await publish()
     await audioQueue
     await releaseAudio()
     Script.exit()
