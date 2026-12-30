@@ -6,15 +6,12 @@ Import this project directory in Scripting on iPhone or iPad
 
 `https://github.com/swamidass/scripting-apps/tree/main/Plunder`
 
-### Version 1.1.1
+### Version 1.2.0
 
-The Battle panel turns red for attack or black for defense. Clear resets dice and bonuses while preserving history. Tap the left arrow to revisit the last battle.
-
-- Rotate between portrait and landscape. Each panel reveals a roll in about a second and ignores repeat taps during the reveal.
-- A boxed sailing 1 automatically spins Storm. Read the coordinate on the Compass panel.
-- Choose Storm (blue), the red X, or Other (teal) for a manual spin. Rows A–L run from top to bottom and columns 1–18 from left to right. The heavier lines divide six 6×6 tiles.
-- Tap Battle! to roll both dice. The attacker wins ties. Tap 1, 2 or 3 on either side to set that bonus, then tap the selected level again to clear it. You can edit bonuses after rolling. The latest battle's bonuses carry forward.
-- Each panel keeps eight results until the script exits. Use the left and right arrows to inspect older and newer entries. The footer shows when the displayed result was rolled and its age. Editing a past battle does not change the latest bonuses or the original time.
+- A boxed sailing 1 starts a Storm spin after the die settles. The compass also has Storm, X and Other controls. Rows run A–L from top to bottom and columns 1–18 from left to right.
+- Choose attack bonuses up to +2 and defense bonuses up to +3 before or after rolling. Tap the same level twice to remove it. Attack wins ties.
+- Tap the result or Clear to reset the battle and bonuses. The dice keep their last faces until you roll again. Initial faces are examples.
+- Use each panel's arrows to browse its entire session history. Tap its counter to return to the newest roll. Closing the script clears history. Timestamps show the local roll time including seconds. Bonus edits preserve the roll time.
 
 Rules reference [Plunder: A Pirate’s Life](https://www.buffalolib.org/sites/default/files/gaming-unplugged/inst/121%20Plunder%20Instructions.pdf). This is an unofficial dice and compass utility.
 

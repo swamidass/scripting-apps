@@ -2,7 +2,7 @@ import { Navigation, Script, GeometryReader, ZStack, Rectangle, Circle, Text, Im
 
 type Panel = "Sail" | "Compass" | "Battle"
 type Bonus = { red: number, black: number }
-type Sail = { at:number, id: number, die: number, storm?: string }
+type Sail = { at:number, id: number, die: number }
 type Kind = "Storm" | "X" | "Other"
 type Spin = { at:number, id: number, square: string, kind: Kind }
 type Fight = Bonus & { at:number, id: number, attack: number, defense: number }
@@ -10,15 +10,13 @@ type Game = { Sail: Sail[], Compass: Spin[], Battle: Fight[], bonus: Bonus, seri
 const start: Game = { Sail: [], Compass: [], Battle: [], bonus: { red: 0, black: 0 }, serial: 0 }
 const die = () => Math.floor(Math.random()*6)+1
 const coordinate = () => "ABCDEFGHIJKL"[Math.floor(Math.random()*12)]+"-"+(1+Math.floor(Math.random()*18))
-function push<T>(x:T, xs:T[]) { return [x,...xs].slice(0,8) }
+function push<T>(x:T, xs:T[]) { return [x,...xs] }
 function roll(g:Game, p:Panel, kind:Kind="Other"):Game {
   const id = g.serial+1, at=Date.now()
   const next = {...g,serial:id}
   if (p==="Battle") return {...next,Battle:push({at,id,attack:die(),defense:die(),...g.bonus},g.Battle)}
   if (p==="Compass") return {...next,Compass:push({at,id,square:coordinate(),kind},g.Compass)}
-  const n=die(), storm=n===1 ? coordinate() : undefined
-  return {...next,Sail:push({at,id,die:n,storm},g.Sail),
-    Compass:storm ? push({at,id,square:storm,kind:"Storm" as const},g.Compass) : g.Compass}
+  return {...next,Sail:push({at,id,die:die()},g.Sail)}
 }
 type Indices = Record<Panel,number>
 const zeros = ():Indices => ({Sail:0,Compass:0,Battle:0})
@@ -36,7 +34,7 @@ function flip(s:State,p:Panel,delta:number) {
   return {...s,view:{...s.view,[p]:i}}
 }
 function pick(s:State,side:keyof Bonus,n:number):State {
-  if(s.motion.Battle || n<1 || n>3) return s
+  if(s.motion.Battle || n<1 || n>(side==="red"?2:3)) return s
   const g=s.game, i=s.view.Battle, b=g.Battle[i]
   const value=(b??g.bonus)[side]===n ? 0 : n
   const bonus=i===firstIndex(s,"Battle") ? {...g.bonus,[side]:value} : g.bonus
@@ -113,9 +111,9 @@ function mapGrid(square:string|undefined,u:number,kind?:Kind){
 }
 function stamp(at:number,now:number) {
   const date=new Date(at), hour=date.getHours()
-  const time=(hour%12||12)+":"+String(date.getMinutes()).padStart(2,"0")+(hour<12?" AM":" PM")
-  const m=Math.max(0,Math.floor((now-at)/60000))
-  return time+" · "+(m<1?"just now":(m>=60?Math.floor(m/60)+"h ":"")+m%60+"m ago")
+  const time=(hour%12||12)+":"+String(date.getMinutes()).padStart(2,"0")+":"+String(date.getSeconds()).padStart(2,"0")+(hour<12?" AM":" PM")
+  const seconds=Math.max(0,Math.floor((now-at)/1000)),m=Math.floor(seconds/60)
+  return time+" · "+(m>=60?Math.floor(m/60)+"h ":"")+(m?m%60+"m":seconds+"s")+" ago"
 }
 function App(){
   const close=Navigation.useDismiss()
@@ -123,29 +121,36 @@ function App(){
   const live=useRef(s), alive=useRef(true)
   const [now,setNow]=useState(Date.now())
   useEffect(()=>{
-    const timer=setInterval(()=>setNow(Date.now()),10000)
+    const timer=setInterval(()=>setNow(Date.now()),1000)
     return ()=>clearInterval(timer)
   },[])
   function timestamp(p:Panel,w:number,h:number,onDark=false){
     const at=s.game[p][s.view[p]]?.at
-    return place(0,h/2-clamp(h*.044,11,20),label(at&&!s.motion[p]?stamp(at,now):"",clamp(h*.043,10,16),onDark?ivory:muted,w-8,"semibold"))
+    return place(0,h/2-clamp(h*.044,11,20),label(at&&!s.motion[p]?stamp(at,now):"",Math.min(w*.065,clamp(h*.043,10,16)),onDark?ivory:muted,w-8,"semibold"))
   }
   function update(next:State){live.current=next;show(next)}
+  const pendingStorm=useRef(false)
   // One shared clock advances independent reveals. The dice are sampled once.
   function tick(){
     if(!alive.current)return
     const cur=live.current,m={...cur.motion}
     for(const p of ["Sail","Compass","Battle"] as Panel[])if(m[p])m[p]=(m[p]+1)%10
-    update({...cur,motion:m})
-    if(m.Sail||m.Compass||m.Battle)setTimeout(tick,105)
+    // Let the boxed one paint first. Finish any manual spin before starting the storm.
+    const launch=pendingStorm.current && !cur.motion.Compass
+    if(cur.motion.Sail===9 && cur.game.Sail[0].die===1)pendingStorm.current=true
+    if(launch){
+      pendingStorm.current=false
+      m.Compass=1
+      update({...cur,game:roll(cur.game,"Compass","Storm"),view:{...cur.view,Compass:0},motion:m})
+    }else update({...cur,motion:m})
+    if(pendingStorm.current||m.Sail||m.Compass||m.Battle)setTimeout(tick,105)
   }
   function toss(p:Panel,kind:Kind="Other"){
     const cur=live.current
-    if(!alive.current || cur.motion[p])return
+    if(!alive.current || cur.motion[p] || (pendingStorm.current&&p!=="Battle"))return
     const game=roll(cur.game,p,kind),view={...cur.view,[p]:0},motion={...cur.motion,[p]:1}
-    if(p==="Sail"&&game.Sail[0].storm){view.Compass=0;motion.Compass=1}
     update({game,view,motion,cleared:p==="Battle"?false:cur.cleared})
-    if(!cur.motion.Sail&&!cur.motion.Compass&&!cur.motion.Battle)setTimeout(tick,105)
+    if(!pendingStorm.current&&!cur.motion.Sail&&!cur.motion.Compass&&!cur.motion.Battle)setTimeout(tick,105)
   }
   function pager(p:Panel,w:number,h:number,onDark=false){
     const i=s.view[p], count=s.game[p].length, busy=!!s.motion[p]
@@ -157,7 +162,10 @@ function App(){
     }
     return <ZStack frame={box(w,h)}>
       {place(-step,0,arrow(1))}
-      {label(count&&i>=0?(count-i)+" / "+count:"– / –",Math.min(17,h*.39),onDark?ivory:muted,step)}
+      {tap(step,h,()=>{
+        const current=live.current
+        if(!current.motion[p]&&current.game[p].length)update({...current,view:{...current.view,[p]:0}})
+      },label(count&&i>=0?(count-i)+"/"+count:"– / –",Math.min(17,h*.39),onDark?ivory:muted,step))}
       {place(step,0,arrow(-1))}
     </ZStack>
   }
@@ -173,7 +181,7 @@ function App(){
     const top=inset+head*1.47, bottom=h-foot-ah-ph
     const artH=bottom-top-val*1.38
     const square=phase?"ABCDEFGHIJKL"[(phase*5)%12]+"-"+(1+phase*7%18):c?.square
-    const result=phase?(sail?"Rolling…":"Spinning…"):sail?(a?.storm?"Move storm":a?a.die+" moves":"Set sail"):(square??"Find a spot")
+    const result=phase?(sail?"Rolling…":"Spinning…"):sail?(a?.die===1?"Move storm":a?a.die+" moves":"Set sail"):(square??"Find a spot")
     const kind=c?.kind
     const title=sail?"SAIL":kind==="X"?"X MARKS":kind==="Storm"?"STORM":kind==="Other"?"OTHER":"COMPASS"
     const color=sail?ink:kind==="X"?red:kind==="Storm"?"#254A8F":sea
@@ -198,7 +206,7 @@ function App(){
     return surface(w,h,card,Math.min(w*.12,28),<>
       {place(0,-h/2+inset+head*.66,label(title,Math.min(head,(w-14)/(title.length*.78)),color,w))}
       {place(centered,-h/2+top+(wide?(bottom-top)*.49:artH*.49),sail?
-        cube(phase?(phase*5)%6+1:a?.die??0,Math.min(wide?(bottom-top)*.78:artH*.81,w*.66),brown,phase,true):
+        cube(phase?(phase*5)%6+1:a?.die??4,Math.min(wide?(bottom-top)*.78:artH*.81,w*.66),brown,phase,true):
         mapGrid(square,(wide?Math.min(w*.48,(bottom-top)*1.3):span)/18,kind))}
       {place(-centered*1.25,wide?-h/2+(top+bottom)/2:-h/2+bottom-val*.62,label(result,Math.min(wide?val*1.2:val,(wide?w*.40:w-16)/(.62*result.length)),sail?brown:color,wide?w*.41:w-6,"heavy"))}
       {place(0,h/2-foot-ah-ph/2,pager(p,w,ph))}
@@ -209,49 +217,53 @@ function App(){
   function battle(w:number,h:number){
     const phase=s.motion.Battle,b=s.game.Battle[s.view.Battle],bonus=b??s.game.bonus
     const win=b&&attackWins(b),tie=b&&b.attack+b.red===b.defense+b.black
-    const edge=Math.min(w*.035,h*.042),ph=clamp(h*.11,32,56)
-    const row=clamp(h*.16,44,85), banner=clamp(h*.18,42,104)
-    const top=-h/2+edge+ph, y=h/2-clamp(h*.084,22,40)-row/2, base=y-row/2-edge-banner
-    const area=base-top, d=Math.min(w*.235,area*.49)
+    const edge=Math.min(w*.032,h*.035),ph=clamp(h*.108,32,56)
+    const row=clamp(h*.145,40,82), banner=clamp(h*.178,44,106)
+    const top=-h/2+edge*.46+ph, y=h/2-clamp(h*.084,22,40)-row/2, base=y-row/2-edge*.55-banner
+    const area=base-top, width=(w-edge*3)/2, compact=area<175
     const title=phase?"ROLLING…":!b?"READY FOR BATTLE":win?"ATTACK WINS":"DEFENSE WINS"
     const decided=!!b&&!phase
     const tone=decided?(win?"#AA1028":"#101117"):navy
-    const center=w*.287, group=(w-2*edge-center-edge)/2, cell=group/3
     function side(k:keyof Bonus){
-      const left=k==="red",raw=left?b?.attack:b?.defense,n=bonus[k],color=left?red:black
-      const textColor=decided?ivory:color
-      const total=raw&&!phase?raw+n:"–"
-      const face=phase?(phase*(left?5:7)+(left?0:2))%6+1:raw??0
-      return <>
-        {place((left?-1:1)*w*.244,top+area*.09,label(left?"ATTACK":"DEFENSE",Math.min(area*.124,w*.05,29),textColor,w*.45))}
-        {place((left?-1:1)*w*.244,top+area*.46,<ZStack>
-          {decided?place(0,d*.027,surface(d+5,d*1.055+5,left===win?gold:ivory,d*.21+2,null)):null}
-          {cube(face,d,color,phase)}
-        </ZStack>)}
-        {place((left?-1:1)*w*.244,top+area*.86,label((phase?"–":raw??"–")+" + "+n+" = "+total,Math.min(area*.16,w*.062,40),textColor,w*.47,"heavy"))}
-        {[1,2,3].map(level=>{
+      const left=k==="red", n=bonus[k], color=left?red:black
+      const last=b??s.game.Battle[0]
+      const raw=left?(last?.attack??5):(last?.defense??3)
+      const face=phase?(phase*(left?5:7)+(left?0:2))%6+1:raw
+      const levels=left?[1,2]:[1,2,3]
+      const buttonH=clamp(area*.23,34,74), cell=Math.min((width-8)/3,buttonH*1.42)
+      const size=Math.min(buttonH-2,cell-4), zone=area-buttonH-7
+      const d=compact?Math.min(width*.32,zone*.56):Math.min(width*.51,zone*.47)
+      const activeSide=decided&&left===win
+      const back=left?"#FFF0E9":"#EFF3F4"
+      const score=phase?"Rolling…":decided?raw+" + "+n+" = "+(raw+n):"Bonus +"+n
+      const card=surface(width-5,area-5,back,15,<>
+        {place(0,-area/2+zone*.15+3,label(left?"ATTACK":"DEFENSE",Math.min(width*.115,zone*.17,28),color,width-8,"heavy"))}
+        {place(compact?-width*.255:0,-area/2+zone*(compact?.65:.515),cube(face,d,color,phase))}
+        {place(compact?width*.185:0,-area/2+zone*(compact?.67:.895),label(score,
+          compact?Math.min(width*.092,zone*.21):Math.min(zone*.16,width*.13,36),color,compact?width*.55:width*.95,"heavy"))}
+        {levels.map(level=>{
           const active=level<=n
-          const paint=active?[left?"#F7B146":"#A6DADC",left?"#C74D12":"#46738D",color][level-1]:"#E6E5DA"
-          const size=Math.min(row,cell-3)
-          return <ZStack key={k+level} offset={{x:(left?-1:1)*(center/2+edge/2+group/2)+(level-2)*cell,y}}>
-            {tap(cell,row,()=>update(pick(live.current,k,level)),surface(size,size,active&&decided?ivory:paint,size*.24,surface(size-3,size-3,paint,size*.21,
-              label(String(level),size*.51,active&&level>1?"#FFFFFF":ink,size,"heavy"))))}
+          const paint=active?[left?"#E59124":"#85CBCE",left?red:"#386784",black][level-1]:left?"#F2E2DB":"#DFE6E8"
+          return <ZStack key={k+level} offset={{x:(level-(levels.length+1)/2)*cell,y:area/2-buttonH/2-6}}>
+            {tap(cell,buttonH,()=>update(pick(live.current,k,level)),surface(size,size,paint,size*.25,
+              label(String(level),size*(active?.54:.45),active?(level===1?navy:"#FFFFFF"):"#65737A",size,active?"heavy":"semibold")))}
           </ZStack>
         })}
-      </>
+      </>)
+      return place((left?-1:1)*(width+edge)/2,top+area/2,surface(width,area,activeSide?gold:back,17,card))
     }
     return surface(w,h,decided?tone:ivory,24,<>
-      {place(0,-h/2+edge+ph*.42,pager("Battle",w,ph,decided))}
-      {place(w/2-edge-31,-h/2+edge+ph*.42,tap(62,ph,()=>update(clearBattle(live.current)),
+      {place(0,-h/2+edge*.23+ph*.5,pager("Battle",w,ph,decided))}
+      {place(w/2-edge-31,-h/2+edge*.23+ph*.5,tap(62,ph,()=>update(clearBattle(live.current)),
         label("Clear",Math.min(18,ph*.42),decided?ivory:sea,62),!!phase))}
       {side("red")}{side("black")}
-      {place(0,top+area*.46,label("VS",Math.min(w*.047,area*.13),decided?gold:muted,w*.14,"heavy"))}
-      {place(0,base+banner/2,surface(w-edge*2,banner,tone,14,<>
-        {place(0,-banner*.11,label(title,Math.min(banner*.52,w*(decided?.093:.071)),phase||!b?gold:"#FFFFFF",w-2*edge,"heavy"))}
-        {place(0,banner*.28,label(phase?"All hands on deck":!b?"Choose bonuses below":tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black),Math.min(22,banner*.24),decided?gold:ivory,w*.8))}
-      </>))}
+      {place(0,base+banner/2,tap(w-edge*2,banner,()=>update(clearBattle(live.current)),
+        surface(w-edge*2,banner,tone,14,<>
+          {place(0,-banner*.115,label(title,Math.min(banner*.5,w*(decided?.093:.071)),decided?"#FFFFFF":gold,w-2*edge,"heavy"))}
+          {place(0,banner*.266,label(phase?"All hands on deck":!b?"Choose bonuses above":(tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black))+"  ·  Tap to clear",Math.min(21,banner*.24),decided?gold:ivory,w*.85))}
+        </>),!!phase))}
       {timestamp("Battle",w,h,decided)}
-      {place(0,y,action("Battle",center,row,"Battle!",gold))}
+      {place(0,y,action("Battle",w-edge*2,row,"Battle!",gold))}
     </>)
   }
   return <GeometryReader background={fill(navy,0)}>{({size})=>{
