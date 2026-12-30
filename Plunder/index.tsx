@@ -1,5 +1,71 @@
 import { Navigation, Script, GeometryReader, ZStack, Rectangle, Circle, Text, Image, Button, useEffect, useRef, useState } from "scripting"
 
+// Short, damped wooden taps. No recordings, network or microphone.
+type Cue = "roll"|"spin"|"land"|"battle"
+let soundOn=true, touchOn=true
+let engine:AVAudioEngine|undefined, player:AVAudioPlayerNode|undefined
+let buffers:Partial<Record<Cue,AVAudioPCMBuffer>>={}
+let restoreSession:(()=>Promise<void>)|undefined
+let audioQueue=Promise.resolve()
+function knocks(cue:Cue){
+  const hits=cue==="roll"?[0,.049,.119]:cue==="spin"?[0,.045,.105,.19]:cue==="battle"?[0,.065]:[0]
+  const data=new Float32Array(Math.ceil(48000*(hits[hits.length-1]+.068)))
+  hits.forEach((at,i)=>{
+    const start=Math.round(at*48000),freq=(cue==="spin"?1280:cue==="battle"?395:cue==="land"?610:795)*(1+i*.117)
+    for(let j=0;j<3200;j++){
+      const t=j/48000,p=2*Math.PI*freq*t
+      data[start+j]+=(Math.sin(p)+.36*Math.sin(p*2.32)+.18*Math.sin(p*3.63))*Math.min(1,j/24)*Math.exp(-t*112)*.105
+    }
+  })
+  return data
+}
+async function releaseAudio(){
+  try{await engine?.stop()}catch{}
+  try{await engine?.dispose()}catch{}
+  try{await player?.dispose()}catch{}
+  for(const buffer of Object.values(buffers)){try{await buffer?.dispose()}catch{}}
+  engine=undefined; player=undefined; buffers={}
+  try{await restoreSession?.()}catch{}
+  restoreSession=undefined
+}
+async function playCue(cue:Cue){
+  if(!soundOn||typeof AVAudioEngine==="undefined")return
+  if(!engine){
+    const category=await SharedAudioSession.category,options=await SharedAudioSession.categoryOptions
+    const mode=await SharedAudioSession.mode
+    await SharedAudioSession.setCategory("ambient",[])
+    restoreSession=async()=>{
+      try{await SharedAudioSession.setActive(false)}catch{}
+      await SharedAudioSession.setCategory(category,options)
+      await SharedAudioSession.setMode(mode)
+    }
+    await SharedAudioSession.setActive(true)
+    engine=await AVAudioEngine.create()
+    player=await AVAudioPlayerNode.create()
+    const format=new AVAudioFormat({sampleRate:48000,channelCount:1})
+    await engine.attach(player)
+    await engine.connect(player,await engine.getMainMixerNode(),{format})
+    for(const type of ["roll","spin","land","battle"] as Cue[]){
+      buffers[type]=await AVAudioPCMBuffer.fromChannels([knocks(type)],format)
+    }
+    await engine.start()
+  }
+  const buffer=buffers[cue]
+  if(soundOn&&buffer&&player){await player.scheduleBuffer(buffer);await player.play()}
+}
+function feedback(cue?:Cue){
+  if(touchOn)try{
+    if(cue==="battle")HapticFeedback.mediumImpact()
+    else if(cue==="land")HapticFeedback.lightImpact()
+    else if(cue)HapticFeedback.softImpact()
+    else HapticFeedback.selection()
+  }catch{}
+  if(cue&&soundOn)audioQueue=audioQueue.then(()=>playCue(cue)).catch(releaseAudio)
+}
+function allowRotation(){
+  try{Device.supportedInterfaceOrientations=["all"]}catch{}
+}
+
 type Panel = "Sail" | "Compass" | "Battle"
 type Bonus = { red: number, black: number }
 type Sail = { at:number, id: number, die: number }
@@ -121,6 +187,7 @@ function App(){
   const live=useRef(s), alive=useRef(true)
   const [now,setNow]=useState(Date.now())
   useEffect(()=>{
+    allowRotation()
     const timer=setInterval(()=>setNow(Date.now()),1000)
     return ()=>clearInterval(timer)
   },[])
@@ -135,10 +202,13 @@ function App(){
     if(!alive.current)return
     const cur=live.current,m={...cur.motion}
     for(const p of ["Sail","Compass","Battle"] as Panel[])if(m[p])m[p]=(m[p]+1)%10
+    if(cur.motion.Battle===9)feedback("battle")
+    else if(cur.motion.Sail===9||cur.motion.Compass===9)feedback("land")
     // Let the boxed one paint first. Finish any manual spin before starting the storm.
     const launch=pendingStorm.current && !cur.motion.Compass
     if(cur.motion.Sail===9 && cur.game.Sail[0].die===1)pendingStorm.current=true
     if(launch){
+      feedback("spin")
       pendingStorm.current=false
       m.Compass=1
       update({...cur,game:roll(cur.game,"Compass","Storm"),view:{...cur.view,Compass:0},motion:m})
@@ -148,16 +218,17 @@ function App(){
   function toss(p:Panel,kind:Kind="Other"){
     const cur=live.current
     if(!alive.current || cur.motion[p] || (pendingStorm.current&&p!=="Battle"))return
+    feedback(p==="Compass"?"spin":"roll")
     const game=roll(cur.game,p,kind),view={...cur.view,[p]:0},motion={...cur.motion,[p]:1}
     update({game,view,motion,cleared:p==="Battle"?false:cur.cleared})
     if(!pendingStorm.current&&!cur.motion.Sail&&!cur.motion.Compass&&!cur.motion.Battle)setTimeout(tick,105)
   }
   function pager(p:Panel,w:number,h:number,onDark=false){
     const i=s.view[p], count=s.game[p].length, busy=!!s.motion[p]
-    const step=Math.min((w-(p==="Battle"?178:46))/2,h*2.45)
+    const step=Math.min((w-46)/2,h*2.45)
     function arrow(delta:number){
       const off=busy||i+delta<firstIndex(s,p)||i+delta>=count
-      return tap(Math.min(60,step),h,()=>update(flip(live.current,p,delta)),
+      return tap(Math.min(60,step),h,()=>{feedback();update(flip(live.current,p,delta))},
         symbol(delta>0?"chevron.left":"chevron.right",h*.41,onDark?ivory:off?"#879A9D":ink),off)
     }
     return <ZStack frame={box(w,h)}>
@@ -245,7 +316,7 @@ function App(){
           const active=level<=n
           const paint=active?[left?"#E59124":"#85CBCE",left?red:"#386784",black][level-1]:left?"#F2E2DB":"#DFE6E8"
           return <ZStack key={k+level} offset={{x:(level-(levels.length+1)/2)*cell,y:area/2-buttonH/2-6}}>
-            {tap(cell,buttonH,()=>update(pick(live.current,k,level)),surface(size,size,paint,size*.25,
+            {tap(cell,buttonH,()=>{if(!live.current.motion.Battle){feedback();update(pick(live.current,k,level))}},surface(size,size,paint,size*.25,
               label(String(level),size*(active?.54:.45),active?(level===1?navy:"#FFFFFF"):"#65737A",size,active?"heavy":"semibold")))}
           </ZStack>
         })}
@@ -254,10 +325,8 @@ function App(){
     }
     return surface(w,h,decided?tone:ivory,24,<>
       {place(0,-h/2+edge*.23+ph*.5,pager("Battle",w,ph,decided))}
-      {place(w/2-edge-31,-h/2+edge*.23+ph*.5,tap(62,ph,()=>update(clearBattle(live.current)),
-        label("Clear",Math.min(18,ph*.42),decided?ivory:sea,62),!!phase))}
       {side("red")}{side("black")}
-      {place(0,base+banner/2,tap(w-edge*2,banner,()=>update(clearBattle(live.current)),
+      {place(0,base+banner/2,tap(w-edge*2,banner,()=>{feedback();update(clearBattle(live.current))},
         surface(w-edge*2,banner,tone,14,<>
           {place(0,-banner*.115,label(title,Math.min(banner*.5,w*(decided?.093:.071)),decided?"#FFFFFF":gold,w-2*edge,"heavy"))}
           {place(0,banner*.266,label(phase?"All hands on deck":!b?"Choose bonuses above":(tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black))+"  ·  Tap to clear",Math.min(21,banner*.24),decided?gold:ivory,w*.85))}
@@ -267,21 +336,43 @@ function App(){
     </>)
   }
   return <GeometryReader background={fill(navy,0)}>{({size})=>{
-    const W=size.width,H=size.height,land=W>H*1.14,stack=land&&H>=530
+    const W=size.width,H=size.height,land=W>H&&W>=560,stack=land&&H>=530
     const gap=clamp(Math.min(W,H)*.028,7,23),w=W-gap*2
-    const bar=clamp(H*.054,32,65),h=H-bar-gap*1.6
+    const bar=clamp(H*.054,36,Math.min(65,W*.117)),h=H-bar-gap*1.6
     const left=land?(w-gap)*(stack?.39:.465):w
     const upper=land?h:(h-gap)*.423, sw=stack?left:(left-gap)/2,sh=stack?(upper-gap)/2:upper
     const bw=land?w-left-gap:w,bh=land?h:h-upper-gap
     const origin=-H/2+bar+gap*.6
     return <ZStack frame={box(W,H)}>
-      {place(-bar*2,-H/2+bar/2,symbol("sailboat.fill",bar*.49,gold))}
+      {W>=540?place(-bar*2,-H/2+bar/2,symbol("sailboat.fill",bar*.49,gold)):null}
       {place(0,-H/2+bar/2,label("PLUNDER",bar*.52,ivory,bar*3.4,"heavy"))}
       {place(w/2-22,-H/2+bar/2,tap(44,bar,()=>{alive.current=false;close()},symbol("xmark.circle.fill",Math.min(bar*.65,33),"#ACC4C9")))}
       {place(-w/2+sw/2,origin+sh/2,small("Sail",sw,sh))}
       {place(-w/2+left-sw/2,origin+upper-sh/2,small("Compass",sw,sh))}
       {place((w-bw)/2,origin+h-bh/2,battle(bw,bh))}
+      {place(-w/2+19,-H/2+bar/2,tap(39,bar,()=>{
+        soundOn=!soundOn
+        if(soundOn)feedback("land")
+        else audioQueue=audioQueue.then(releaseAudio)
+        update({...live.current})
+      },symbol(soundOn?"speaker.wave.2.fill":"speaker.slash.fill",Math.min(23,bar*.49),soundOn?gold:"#95ABB5")))}
+      {place(-w/2+59,-H/2+bar/2,tap(39,bar,()=>{
+        touchOn=!touchOn
+        if(touchOn)feedback("land")
+        update({...live.current})
+      },symbol(touchOn?"waveform":"waveform.slash",Math.min(23,bar*.49),touchOn?gold:"#95ABB5")))}
     </ZStack>
   }}</GeometryReader>
 }
-Navigation.present({element:<App/>,modalPresentationStyle:"fullScreen"}).then(()=>Script.exit())
+async function main(){
+  allowRotation()
+  try{await Navigation.present({element:<App/>,modalPresentationStyle:"fullScreen"})}
+  finally{
+    try{Device.supportedInterfaceOrientations=Device.userConfiguredInterfaceOrientations}catch{}
+    soundOn=false
+    await audioQueue
+    await releaseAudio()
+    Script.exit()
+  }
+}
+void main()
