@@ -6,7 +6,9 @@ Import this project directory in Scripting on iPhone or iPad
 
 `https://github.com/swamidass/scripting-apps/tree/main/Plunder`
 
-### Version 1.1.0
+### Version 1.1.1
+
+The Battle panel turns red for attack or black for defense. Clear resets dice and bonuses while preserving history. Tap the left arrow to revisit the last battle.
 
 - Rotate between portrait and landscape. Each panel reveals a roll in about a second and ignores repeat taps during the reveal.
 - A boxed sailing 1 automatically spins Storm. Read the coordinate on the Compass panel.

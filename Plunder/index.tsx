@@ -22,18 +22,24 @@ function roll(g:Game, p:Panel, kind:Kind="Other"):Game {
 }
 type Indices = Record<Panel,number>
 const zeros = ():Indices => ({Sail:0,Compass:0,Battle:0})
-type State = { game:Game, view:Indices, motion:Indices }
-function initial():State {return {game:start,view:zeros(),motion:zeros()}}
+type State = { cleared:boolean, game:Game, view:Indices, motion:Indices }
+function initial():State {return {cleared:false,game:start,view:zeros(),motion:zeros()}}
+// A cleared battle uses a blank slot newer than the newest recorded roll.
+function clearBattle(s:State):State{
+  if(s.motion.Battle)return s
+  return {...s,cleared:true,view:{...s.view,Battle:-1},game:{...s.game,bonus:{red:0,black:0}}}
+}
+function firstIndex(s:State,p:Panel){return p==="Battle"&&s.cleared?-1:0}
 function flip(s:State,p:Panel,delta:number) {
   const i=s.view[p]+delta
-  if(s.motion[p] || i<0 || i>=s.game[p].length) return s
+  if(s.motion[p] || i<firstIndex(s,p) || i>=s.game[p].length) return s
   return {...s,view:{...s.view,[p]:i}}
 }
 function pick(s:State,side:keyof Bonus,n:number):State {
   if(s.motion.Battle || n<1 || n>3) return s
   const g=s.game, i=s.view.Battle, b=g.Battle[i]
   const value=(b??g.bonus)[side]===n ? 0 : n
-  const bonus=i===0 ? {...g.bonus,[side]:value} : g.bonus
+  const bonus=i===firstIndex(s,"Battle") ? {...g.bonus,[side]:value} : g.bonus
   return {...s,game:{...g,bonus,Battle:g.Battle.map((x,j)=>i===j?{...x,[side]:value}:x)}}
 }
 function attackWins(b:Fight){return b.attack+b.red>=b.defense+b.black}
@@ -120,9 +126,9 @@ function App(){
     const timer=setInterval(()=>setNow(Date.now()),10000)
     return ()=>clearInterval(timer)
   },[])
-  function timestamp(p:Panel,w:number,h:number){
+  function timestamp(p:Panel,w:number,h:number,onDark=false){
     const at=s.game[p][s.view[p]]?.at
-    return place(0,h/2-clamp(h*.044,11,20),label(at&&!s.motion[p]?stamp(at,now):"",clamp(h*.043,10,16),muted,w-8,"semibold"))
+    return place(0,h/2-clamp(h*.044,11,20),label(at&&!s.motion[p]?stamp(at,now):"",clamp(h*.043,10,16),onDark?ivory:muted,w-8,"semibold"))
   }
   function update(next:State){live.current=next;show(next)}
   // One shared clock advances independent reveals. The dice are sampled once.
@@ -138,20 +144,20 @@ function App(){
     if(!alive.current || cur.motion[p])return
     const game=roll(cur.game,p,kind),view={...cur.view,[p]:0},motion={...cur.motion,[p]:1}
     if(p==="Sail"&&game.Sail[0].storm){view.Compass=0;motion.Compass=1}
-    update({game,view,motion})
+    update({game,view,motion,cleared:p==="Battle"?false:cur.cleared})
     if(!cur.motion.Sail&&!cur.motion.Compass&&!cur.motion.Battle)setTimeout(tick,105)
   }
-  function pager(p:Panel,w:number,h:number){
+  function pager(p:Panel,w:number,h:number,onDark=false){
     const i=s.view[p], count=s.game[p].length, busy=!!s.motion[p]
-    const step=Math.min((w-46)/2,h*2.45)
+    const step=Math.min((w-(p==="Battle"?178:46))/2,h*2.45)
     function arrow(delta:number){
-      const off=busy||i+delta<0||i+delta>=count
+      const off=busy||i+delta<firstIndex(s,p)||i+delta>=count
       return tap(Math.min(60,step),h,()=>update(flip(live.current,p,delta)),
-        symbol(delta>0?"chevron.left":"chevron.right",h*.41,off?"#879A9D":ink),off)
+        symbol(delta>0?"chevron.left":"chevron.right",h*.41,onDark?ivory:off?"#879A9D":ink),off)
     }
     return <ZStack frame={box(w,h)}>
       {place(-step,0,arrow(1))}
-      {label(count?(count-i)+" / "+count:"– / –",Math.min(17,h*.39),muted,step)}
+      {label(count&&i>=0?(count-i)+" / "+count:"– / –",Math.min(17,h*.39),onDark?ivory:muted,step)}
       {place(step,0,arrow(-1))}
     </ZStack>
   }
@@ -208,36 +214,43 @@ function App(){
     const top=-h/2+edge+ph, y=h/2-clamp(h*.084,22,40)-row/2, base=y-row/2-edge-banner
     const area=base-top, d=Math.min(w*.235,area*.49)
     const title=phase?"ROLLING…":!b?"READY FOR BATTLE":win?"ATTACK WINS":"DEFENSE WINS"
-    const tone=phase||!b?navy:win?red:black
+    const decided=!!b&&!phase
+    const tone=decided?(win?"#AA1028":"#101117"):navy
     const center=w*.287, group=(w-2*edge-center-edge)/2, cell=group/3
     function side(k:keyof Bonus){
       const left=k==="red",raw=left?b?.attack:b?.defense,n=bonus[k],color=left?red:black
+      const textColor=decided?ivory:color
       const total=raw&&!phase?raw+n:"–"
       const face=phase?(phase*(left?5:7)+(left?0:2))%6+1:raw??0
       return <>
-        {place((left?-1:1)*w*.244,top+area*.09,label(left?"ATTACK":"DEFENSE",Math.min(area*.124,w*.05,29),color,w*.45))}
-        {place((left?-1:1)*w*.244,top+area*.46,cube(face,d,color,phase))}
-        {place((left?-1:1)*w*.244,top+area*.86,label((phase?"–":raw??"–")+" + "+n+" = "+total,Math.min(area*.16,w*.062,40),color,w*.47,"heavy"))}
+        {place((left?-1:1)*w*.244,top+area*.09,label(left?"ATTACK":"DEFENSE",Math.min(area*.124,w*.05,29),textColor,w*.45))}
+        {place((left?-1:1)*w*.244,top+area*.46,<ZStack>
+          {decided?place(0,d*.027,surface(d+5,d*1.055+5,left===win?gold:ivory,d*.21+2,null)):null}
+          {cube(face,d,color,phase)}
+        </ZStack>)}
+        {place((left?-1:1)*w*.244,top+area*.86,label((phase?"–":raw??"–")+" + "+n+" = "+total,Math.min(area*.16,w*.062,40),textColor,w*.47,"heavy"))}
         {[1,2,3].map(level=>{
           const active=level<=n
           const paint=active?[left?"#F7B146":"#A6DADC",left?"#C74D12":"#46738D",color][level-1]:"#E6E5DA"
           const size=Math.min(row,cell-3)
           return <ZStack key={k+level} offset={{x:(left?-1:1)*(center/2+edge/2+group/2)+(level-2)*cell,y}}>
-            {tap(cell,row,()=>update(pick(live.current,k,level)),surface(size,size,paint,size*.24,
-              label(String(level),size*.51,active&&level>1?"#FFFFFF":ink,size,"heavy")))}
+            {tap(cell,row,()=>update(pick(live.current,k,level)),surface(size,size,active&&decided?ivory:paint,size*.24,surface(size-3,size-3,paint,size*.21,
+              label(String(level),size*.51,active&&level>1?"#FFFFFF":ink,size,"heavy"))))}
           </ZStack>
         })}
       </>
     }
-    return surface(w,h,ivory,24,<>
-      {place(0,-h/2+edge+ph*.42,pager("Battle",w,ph))}
+    return surface(w,h,decided?tone:ivory,24,<>
+      {place(0,-h/2+edge+ph*.42,pager("Battle",w,ph,decided))}
+      {place(w/2-edge-31,-h/2+edge+ph*.42,tap(62,ph,()=>update(clearBattle(live.current)),
+        label("Clear",Math.min(18,ph*.42),decided?ivory:sea,62),!!phase))}
       {side("red")}{side("black")}
-      {place(0,top+area*.46,label("VS",Math.min(w*.047,area*.13),muted,w*.14,"heavy"))}
+      {place(0,top+area*.46,label("VS",Math.min(w*.047,area*.13),decided?gold:muted,w*.14,"heavy"))}
       {place(0,base+banner/2,surface(w-edge*2,banner,tone,14,<>
-        {place(0,-banner*.11,label(title,Math.min(banner*.49,w*.071),phase||!b?gold:"#FFFFFF",w-2*edge,"heavy"))}
-        {place(0,banner*.28,label(phase?"All hands on deck":!b?"Choose bonuses below":tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black),Math.min(20,banner*.23),ivory,w*.8))}
+        {place(0,-banner*.11,label(title,Math.min(banner*.52,w*(decided?.093:.071)),phase||!b?gold:"#FFFFFF",w-2*edge,"heavy"))}
+        {place(0,banner*.28,label(phase?"All hands on deck":!b?"Choose bonuses below":tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black),Math.min(22,banner*.24),decided?gold:ivory,w*.8))}
       </>))}
-      {timestamp("Battle",w,h)}
+      {timestamp("Battle",w,h,decided)}
       {place(0,y,action("Battle",center,row,"Battle!",gold))}
     </>)
   }
