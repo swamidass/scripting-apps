@@ -285,14 +285,15 @@ function App(){
       {place(0,h/2-foot-ah/2,sail?action(p,w-inset*2,ah,"Roll sail",brown):<ZStack>{spinButton("Storm",0)}{spinButton("X",1)}{spinButton("Other",2)}</ZStack>)}
     </>)
   }
+  const battleReadyAt=useRef(0)
   function battle(w:number,h:number){
     const phase=s.motion.Battle,b=s.game.Battle[s.view.Battle],bonus=b??s.game.bonus
     const win=b&&attackWins(b),tie=b&&b.attack+b.red===b.defense+b.black
     const edge=Math.min(w*.032,h*.035),ph=clamp(h*.108,32,56)
-    const row=clamp(h*.145,40,82), banner=clamp(h*.178,44,106)
-    const top=-h/2+edge*.46+ph, y=h/2-clamp(h*.084,22,40)-row/2, base=y-row/2-edge*.55-banner
-    const area=base-top, width=(w-edge*3)/2, compact=area<175
-    const title=phase?"ROLLING…":!b?"READY FOR BATTLE":win?"ATTACK WINS":"DEFENSE WINS"
+    const banner=clamp(h*.205,52,118)
+    const top=-h/2+edge*.46+ph, base=h/2-clamp(h*.084,22,40)-banner
+    const area=base-top-edge*.65, width=(w-edge*3)/2, compact=area<175
+    const title=phase?"ROLLING…":!b?"Battle!":win?"ATTACK WINS":"DEFENSE WINS"
     const decided=!!b&&!phase
     const tone=decided?(win?"#AA1028":"#101117"):navy
     function side(k:keyof Bonus){
@@ -326,13 +327,19 @@ function App(){
     return surface(w,h,decided?tone:ivory,24,<>
       {place(0,-h/2+edge*.23+ph*.5,pager("Battle",w,ph,decided))}
       {side("red")}{side("black")}
-      {place(0,base+banner/2,tap(w-edge*2,banner,()=>{feedback();update(clearBattle(live.current))},
-        surface(w-edge*2,banner,tone,14,<>
-          {place(0,-banner*.115,label(title,Math.min(banner*.5,w*(decided?.093:.071)),decided?"#FFFFFF":gold,w-2*edge,"heavy"))}
-          {place(0,banner*.266,label(phase?"All hands on deck":!b?"Choose bonuses above":(tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black))+"  ·  Tap to clear",Math.min(21,banner*.24),decided?gold:ivory,w*.85))}
-        </>),!!phase))}
+      {place(0,base+banner/2,tap(w-edge*2,banner,()=>{
+        const current=live.current
+        if(current.motion.Battle || Date.now()<battleReadyAt.current)return
+        if(current.game.Battle[current.view.Battle]){
+          battleReadyAt.current=Date.now()+400
+          feedback()
+          update(clearBattle(current))
+        }else toss("Battle")
+      },surface(w-edge*2,banner,decided||phase?tone:gold,16,<>
+        {place(0,decided?-banner*.115:0,label(title,Math.min(banner*.48,w*.093),decided?"#FFFFFF":phase?gold:navy,w-2*edge,"heavy"))}
+        {decided?place(0,banner*.255,label((tie?"Tie goes to attack":"By "+Math.abs(b.attack+b.red-b.defense-b.black))+"  ·  Tap to clear",Math.min(21,banner*.225),gold,w*.85)):null}
+      </>),!!phase))}
       {timestamp("Battle",w,h,decided)}
-      {place(0,y,action("Battle",w-edge*2,row,"Battle!",gold))}
     </>)
   }
   return <GeometryReader background={fill(navy,0)}>{({size})=>{
