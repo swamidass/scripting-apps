@@ -1,0 +1,12 @@
+{
+  "name": "CookHub",
+  "localizedNames": {"en":"CookHub"},
+  "version": "2.0.0",
+  "entry": "index.tsx",
+  "icon": "frying.pan.fill",
+  "color": "#B94A24",
+  "description": "Live MEATER and FireBoard probes, Pit Boss bridge, kitchen timers and a cook journal.",
+  "runInApp": true,
+  "intentInputTypes": [],
+  "permissions": ["fileSystem"]
+}

@@ -24,10 +24,10 @@ Pull the whole project in Scripting and open Plunder once. For interactive contr
 
 Rules reference [Plunder: A Pirate’s Life](https://www.buffalolib.org/sites/default/files/gaming-unplugged/inst/121%20Plunder%20Instructions.pdf). This is an unofficial dice and compass utility.
 
-## [PitWatch](PitWatch/)
+## [CookHub](CookHub/)
 
-In Scripting, import the GitHub directory `https://github.com/swamidass/scripting-apps/tree/main/PitWatch` or pull updates from that source. Run PitWatch and tap **Skip ahead 30 min** to follow a simulated brisket cook.
+Import `https://github.com/swamidass/scripting-apps/tree/main/CookHub` in Scripting. Existing PitWatch installations can pull the same update from their original source.
 
-Version 1.0.2 saves the simulation step and target temperature to `PitWatch-demo.json` in Scripting’s iCloud Drive documents after each change. Restart demo resets both values. Reopen the script to load the file. Edits from multiple devices are not merged. If iCloud is unavailable or the file cannot be read, the demo runs in memory and shows a warning.
+CookHub 2.0 monitors MEATER Cloud probes and FireBoard channels, records cooks, schedules kitchen timers and exports logs to iCloud Drive. Compatible Pit Boss grills use the optional [private bridge](bridge/README.md). Monitoring is read-only and refreshes in the foreground.
 
-No grill, backend or credentials are involved. The repository contains only code and demo data.
+[Setup, usage and privacy](CookHub.md) · [Installable package](CookHub.scripting?raw=true)

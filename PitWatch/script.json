@@ -1,24 +1,12 @@
 {
-  "name": "PitWatch",
-  "version": "1.0.2",
+  "name": "CookHub",
+  "localizedNames": {"en":"CookHub"},
+  "version": "2.0.0",
   "entry": "index.tsx",
-  "icon": "flame.fill",
-  "color": "#FF7D14",
+  "icon": "frying.pan.fill",
+  "color": "#B94A24",
+  "description": "Live MEATER and FireBoard probes, Pit Boss bridge, kitchen timers and a cook journal.",
   "runInApp": true,
-  "description": "Interactive simulated brisket cook",
-  "localizedNames": {
-    "en": "PitWatch"
-  },
-  "localizedDescriptions": {
-    "en": "Interactive simulated brisket cook"
-  },
   "intentInputTypes": [],
-  "contributors": [],
-  "author": null,
-  "iconImage": null,
-  "remoteDefinitionId": null,
-  "remoteResource": null,
-  "permissions": [
-    "fileSystem"
-  ]
+  "permissions": ["fileSystem"]
 }
