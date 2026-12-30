@@ -1,4 +1,4 @@
-import { Widget, Button, Text, ZStack } from "scripting"
+import { Link, Script, Widget, Button, Text, ZStack } from "scripting"
 import { readGame, revision, snapshot, type Command, type Kind } from "./game"
 import { WidgetPlay } from "./app_intents"
 import { brown, ink, navy, ivory, red, black, sea, gold, label, surface, place, cube, mapGrid, clamp, box } from "./art"
@@ -35,7 +35,10 @@ function Large(){
   return <ZStack widgetBackground={navy} frame={box(w,h)}>
     {place(-(col+gap)/2,(top-h)/2,surface(col,top,ivory,14,<>
       {place(-col*.24,-bh/2,cube(s.sail||4,Math.min(chart*.69,col*.36),brown,0,true))}
-      {place(col*.2,-bh/2,label(!s.sail?"SAIL":s.sail===1?"STORM":s.sail+" moves",Math.min(18,col*.104),brown,col*.54))}
+      {place(col*.2,-bh/2-chart*.19,label(!s.sail?"SAIL":s.sail===1?"STORM":s.sail+" moves",Math.min(18,col*.104),brown,col*.54))}
+      {place(col*.2,-bh/2+chart*.2,<Link url={Script.createRunSingleURLScheme(Script.name)} buttonStyle="plain">
+        {surface(col*.47,Math.min(32,chart*.41),"#D8EBE6",9,label("Open",Math.min(15,col*.095),sea,col*.46))}
+      </Link>)}
       {place(0,controlY,key("sail","Roll sail",col-10,bh,brown))}
     </>))}
     {place((col+gap)/2,(top-h)/2,surface(col,top,s.kind==="X"?"#FFE0DF":s.kind==="Storm"?"#D8E7FF":"#D9F1EB",14,<>

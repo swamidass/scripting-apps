@@ -6,11 +6,11 @@ Import this project directory in Scripting on iPhone or iPad
 
 `https://github.com/swamidass/scripting-apps/tree/main/Plunder`
 
-### Version 1.4.0
+### Version 1.4.1
 
 Pull the whole project in Scripting and open Plunder once. For interactive controls use iOS or iPadOS 17 or later.
 
-- **Large Home Screen widget** — Add a large Scripting widget. Long-press it, choose Edit Widget and select Plunder. No parameter is needed. Only the large size is designed here.
+- **Large Home Screen widget** — Add a large Scripting widget. Long-press it, choose Edit Widget and select Plunder. Tap Open beside the sailing die to launch Plunder. No parameter is needed. Only the large size is designed here.
 - **Live Activity** — In Plunder tap the upper-right ••• and choose Start Live Activity. Use the same menu to end it. On supported phones hold the Dynamic Island to expand controls. Unlock to interact.
 - **Shared game** — The widget and Live Activity show the latest rolls and use instant results. The full app provides animation and history. Wait for the updated result before tapping again. Stale controls refresh instead of rolling twice.
 - **History** — Local to this script on this device. Reopen to resume. After 12 hours of inactivity, the next load starts fresh. Choose ••• → New game to clear sooner.
