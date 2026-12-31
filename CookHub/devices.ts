@@ -1,7 +1,6 @@
 import { fetch } from "scripting"
 
 export type Source="MEATER"|"FireBoard"|"Pit Boss"
-export const sources:Source[]=["MEATER","FireBoard","Pit Boss"]
 export type Access={token:string, url?:string}
 export type Reading={id:string,name:string,c:number,at:number,ambient?:number,target?:number,
   state?:string,remaining?:number,elapsed?:number,peak?:number}

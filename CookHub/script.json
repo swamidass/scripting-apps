@@ -1,7 +1,7 @@
 {
   "name": "CookHub",
   "localizedNames": {"en":"CookHub"},
-  "version": "2.0.0",
+  "version": "2.1.0",
   "entry": "index.tsx",
   "icon": "frying.pan.fill",
   "color": "#B94A24",

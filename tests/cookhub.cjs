@@ -4,7 +4,7 @@ const mem=new Map(),keys=new Map(),files=new Map(),notifications=[],calls=[],dia
 let replies=[],clock=Date.now(),root,index=0,hooks=[],callbacks=[],refresh
 const api=m=>({set:(k,v)=>{m.set(k,structuredClone(v));return true},get:k=>m.get(k)??null,contains:k=>m.has(k),remove:k=>m.delete(k)})
 const Dialog={prompt:async()=>answers.shift(),actionSheet:async()=>answers.shift(),alert:async d=>dialogs.push(d),confirm:async()=>true}
-const FileManager={isiCloudEnabled:true,iCloudDocumentsDirectory:"/icloud",writeAsStringSync:(k,v)=>files.set(k,v)}
+const FileManager={isiCloudEnabled:true,iCloudDocumentsDirectory:"/icloud",removeSync:k=>files.delete(k),existsSync:k=>files.has(k),readAsStringSync:k=>files.get(k),readDirectorySync:k=>[...files.keys()].map(x=>x.slice(k.length)),writeAsStringSync:(k,v)=>files.set(k,v)}
 function render(t,p,...kids){if(typeof t==="function")return t(p);return {t,p:p??{},kids:kids.flat().filter(Boolean)}}
 const mock=new Proxy({
  fetch:async(url,init)=>{calls.push([url,init]);let [status,data]=replies.shift();return {status,json:async()=>data}},
@@ -46,20 +46,21 @@ async function press(title,i=0){
  assert.throws(()=>devices.bridgeURL("https://user@example.com"))
  assert.equal(devices.parse("Pit Boss",pit)[0].target,135)
  replies.push([200,{data:{token:"secretA"}}],[200,meater])
- answers.push("example@example.org","passwordA")
- await press("Connect")
+ assert.equal(journal.devices().length,0)
+ answers.push(1,"Probe","example@example.org","passwordA")
+ await press("+ Add device")
  assert.equal(calls[1][1].headers.Authorization,"Bearer secretA")
  assert.equal(calls[0][0],"https://public-api.cloud.meater.com/v1/login")
  assert.equal(await calls[0][1].handleRedirect(),null)
  answers.push("Roast")
  await press("Start cook")
  assert.equal(journal.current().samples.length,1)
- replies.push([200,{key:"secretB"}],[200,fire]);answers.push("user","passwordB")
- await press("Connect")
+ replies.push([200,{key:"secretB"}],[200,fire]);answers.push(2,"Board","user","passwordB")
+ await press("+ Add device")
  assert.equal(calls[3][1].headers.Authorization,"Token secretB")
  assert.equal(journal.current().samples.length,3)
- replies.push([200,pit],[200,pit]);answers.push("https://bridge.example.org","secretC")
- await press("Connect bridge")
+ replies.push([200,pit],[200,pit]);answers.push(0,"Patio","https://bridge.example.org","secretC")
+ await press("+ Add device")
  assert.equal(journal.current().samples.length,4)
  assert.equal(calls[4][1].headers.Authorization,"Bearer secretC")
  assert.equal(calls[4][0],"https://bridge.example.org/v1/readings")
@@ -69,16 +70,32 @@ async function press(title,i=0){
  answers.push("Wrapped");await press("+ Note")
  answers.push("Center","167");await press("Log manual temperature")
  assert.equal(journal.current().samples.at(-1).c,75)
- for(const s of ["MEATER","FireBoard","Pit Boss"])mem.delete("cookhub.next."+s)
+ for(const d of journal.devices())mem.delete("cookhub.next."+d.id)
  replies.push([200,meater],[200,fire],[200,pit])
  callbacks[1]();await new Promise(r=>setImmediate(r));paint()
  assert.equal(journal.current().samples.length,5)
+ replies.push([200,pit],[200,pit]);answers.push(0,"Second","https://second.example.org","secretD")
+ await press("+ Add device")
+ assert.equal(journal.current().samples.length,6)
+ assert.equal(journal.devices().length,4)
+ assert.equal(new Set(journal.current().samples.map(r=>r.id)).size,6)
+ FileManager.isiCloudEnabled=false
  await press("Finish")
- assert.equal(journal.current(),null);assert.equal(files.size,1)
+ assert.equal(journal.current().samples.length,6)
+ FileManager.isiCloudEnabled=true
+ await press("Finish")
+ assert.equal(journal.current(),null);assert.equal(files.size,2)
  assert.equal(journal.recent()[0].notes[0].text,"Wrapped")
  assert(!/secret|password/.test(JSON.stringify([...mem,...files])))
  assert(!JSON.stringify([...keys]).includes("password"))
- answers.push(2);await press("Manage");assert.equal(keys.size,2)
+ answers.push(2);await press("Manage");assert.equal(keys.size,3)
+ assert.equal(journal.devices().length,3)
+ mem.clear()
+ assert.equal((await journal.fromCloud(journal.historyFiles()[0])).samples.length,6)
+ answers.push(3,"Oven");await press("+ Add device")
+ assert.equal(journal.devices()[3].kind,"Manual")
+ answers.push(0,"Kitchen oven");await press("Manage",3)
+ assert.equal(journal.devices()[3].name,"Kitchen oven")
  for(const status of [401,403,429,503]){
    replies.push([status,{}]);await assert.rejects(devices.read("MEATER",{token:"x"}))
  }
